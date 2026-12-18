@@ -5,7 +5,7 @@ import json
 import re
 from datetime import datetime, timezone
 from pathlib import Path
-from urllib.parse import urlparse, urljoin
+from urllib.parse import urlparse
 
 from playwright.sync_api import sync_playwright, TimeoutError as PlaywrightTimeoutError
 
@@ -18,9 +18,9 @@ def safe_url(raw: str) -> str:
     if not parsed.hostname or parsed.scheme not in {"http", "https"}:
         raise ValueError("URL invalide : indique une adresse http(s) publique.")
     host = parsed.hostname.lower()
-    if host in {"localhost"} or host.endswith(".localhost") or host.endswith(".local"):
+    if host == "localhost" or host.endswith((".localhost", ".local")):
         raise ValueError("Les adresses locales ne sont pas autorisées.")
-    if re.match(r"^(127\\.|10\\.|192\\.168\\.|169\\.254\\.)", host):
+    if re.match(r"^(127\.|10\.|192\.168\.|169\.254\.)", host):
         raise ValueError("Les adresses IP locales ne sont pas autorisées.")
     return value
 
@@ -46,6 +46,10 @@ def main() -> None:
         page = browser.new_page(viewport={"width": 1440, "height": 1000}, device_scale_factor=1)
         response_status = None
         error = None
+        title = ""
+        description = None
+        internal_links = []
+        mobile_metrics = None
 
         try:
             response = page.goto(url, wait_until="domcontentloaded", timeout=args.timeout)
@@ -72,10 +76,6 @@ def main() -> None:
             mobile.close()
         except Exception as exc:
             error = f"{type(exc).__name__}: {exc}"
-            title = page.title() if not page.is_closed() else ""
-            description = None
-            internal_links = []
-            mobile_metrics = None
         finally:
             browser.close()
 
@@ -89,7 +89,7 @@ def main() -> None:
         "internal_links": internal_links[:100],
         "mobile": mobile_metrics,
         "error": error,
-        "screenshots": ["desktop.png", "mobile.png"],
+        "screenshots": [name for name in ("desktop.png", "mobile.png") if (output / name).exists()],
     }
     (output / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"Analyse terminée : {output}")
